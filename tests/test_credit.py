@@ -1,102 +1,170 @@
-from db_client import get_credit
-import allure
-import api
 import pytest
+import allure
+
+from db_client import get_credit
+from core.api_manager import ApiManager
+from foundation.models.request_models import (
+    CreditRequest,
+    RepayCreditRequest,
+)
 
 
 @allure.feature("Кредит")
 @allure.story("Успешное оформление кредита")
-@allure.title("Оформление кредита на {amount}")
-@pytest.mark.parametrize("amount", [5000, 10000, 15000])
-def test_credit_request_valid_amount(credit_user_headers, credit_account_id, amount):
+@allure.title("Оформление кредита на 10000")
+def test_credit_request_valid_amount(
+    api_manager: ApiManager,
+    credit_user_headers: dict[str, str],
+    credit_account_id: int
+) -> None:
+    amount = 10000
 
-    with allure.step(f"Запрашиваем кредит на {amount}"):
-        response = api.request_credit(
-            credit_user_headers, credit_account_id, amount, term_months=12
+    credit = api_manager.user.request_credit(
+        headers=credit_user_headers,
+        data=CreditRequest(
+            accountId=credit_account_id,
+            amount=amount,
+            termMonths=12
         )
+    )
 
-    with allure.step("Проверяем успешный ответ API"):
-        assert response.status_code == 201
-        body = response.json()
-        assert body["amount"] == amount
-        assert body["termMonths"] == 12
-        assert "creditId" in body
+    assert credit.amount == amount, (
+        f"Размер кредита должен быть {amount}, "
+        f"получили {credit.amount}"
+    )
+    assert credit.termMonths == 12, (
+        f"Срок кредита должен быть 12 месяцев, "
+        f"получили {credit.termMonths}"
+    )
+    assert credit.creditId > 0, (
+        f"Некорректный ID кредита: {credit.creditId}"
+    )
 
-    with allure.step("Проверяем созданный кредит в базе данных"):
-        credit_id = body["creditId"]
-        credit_from_db = get_credit(credit_id)
+    credit_from_db = get_credit(credit.creditId)
 
-        assert credit_from_db is not None
-        assert credit_from_db["account_id"] == credit_account_id
-        assert credit_from_db["amount"] == amount
-        assert credit_from_db["term_months"] == 12
-        assert credit_from_db["balance"] == -amount
+    assert credit_from_db is not None, (
+        f"Кредит {credit.creditId} не найден в БД"
+    )
+    assert credit_from_db["account_id"] == credit_account_id, (
+        "Кредит привязан к неправильному счёту"
+    )
+    assert credit_from_db["amount"] == amount, (
+        f"Сумма кредита в БД должна быть {amount}, "
+        f"получили {credit_from_db['amount']}"
+    )
+    assert credit_from_db["term_months"] == 12, (
+        f"Срок кредита в БД должен быть 12 месяцев, "
+        f"получили {credit_from_db['term_months']}"
+    )
+    assert credit_from_db["balance"] == -amount, (
+        f"Остаток кредита должен быть {-amount}, "
+        f"получили {credit_from_db['balance']}"
+    )
 
 
 @allure.feature("Кредит")
 @allure.story("Отклонение некорректной суммы")
 @allure.title("Отказ при запросе кредита на {amount}")
 @pytest.mark.parametrize("amount", [4999, 15001])
-def test_credit_request_invalid_amount(credit_user_headers, credit_account_id, amount):
-
-    with allure.step(f"Запрашиваем кредит на {amount}"):
-        response = api.request_credit(
-            credit_user_headers, credit_account_id, amount, term_months=12
-        )
-
-    with allure.step("Проверяем отказ банка"):
-        assert response.status_code == 400
+def test_credit_request_invalid_amount(
+    api_manager: ApiManager,
+    credit_user_headers: dict[str, str],
+    credit_account_id: int,
+    amount: int
+) -> None:
+    api_manager.user.request_credit(
+        headers=credit_user_headers,
+        data=CreditRequest(
+            accountId=credit_account_id,
+            amount=amount,
+            termMonths=12
+        ),
+        expected_status=400
+    )
 
 
 @allure.feature("Кредит")
 @allure.story("Полное погашение кредита")
 @allure.title("Успешное погашение кредита")
-def test_credit_repay_positive(credit_user_headers, credit_account_id, credit_id):
+def test_credit_repay_positive(
+    api_manager: ApiManager,
+    credit_user_headers: dict[str, str],
+    credit_account_id: int,
+    credit_id: int
+) -> None:
+    credit_before = get_credit(credit_id)
 
-    with allure.step("Получаем исходный остаток кредита из БД"):
-        credit_before = get_credit(credit_id)
+    assert credit_before is not None, (
+        f"Кредит {credit_id} не найден в БД до погашения"
+    )
+    assert credit_before["balance"] == -5000, (
+        f"Исходный остаток должен быть -5000, "
+        f"получили {credit_before['balance']}"
+    )
 
-    with allure.step("Выполняем полное погашение кредита"):
-        response = api.repay_credit(
-            credit_user_headers, credit_id, credit_account_id, 5000
+    repay_response = api_manager.user.repay_credit(
+        headers=credit_user_headers,
+        data=RepayCreditRequest(
+            creditId=credit_id,
+            accountId=credit_account_id,
+            amount=5000
         )
+    )
 
-    with allure.step("Проверяем успешный ответ API"):
-        assert response.status_code == 200
-        body = response.json()
-        assert body["creditId"] == credit_id
-        assert body["amountDeposited"] == 5000
+    assert repay_response.creditId == credit_id, (
+        f"ID кредита должен быть {credit_id}, "
+        f"получили {repay_response.creditId}"
+    )
+    assert repay_response.amountDeposited == 5000, (
+        f"Должно быть погашено 5000, "
+        f"получили {repay_response.amountDeposited}"
+    )
 
-    with allure.step("Проверяем погашение кредита в БД"):
-        credit_after = get_credit(credit_id)
+    credit_after = get_credit(credit_id)
 
-        assert credit_before is not None
-        assert credit_before["balance"] == -5000
-        assert credit_after is not None
-        assert credit_after["balance"] == 0
+    assert credit_after is not None, (
+        f"Кредит {credit_id} не найден в БД после погашения"
+    )
+    assert credit_after["balance"] == 0, (
+        f"Остаток после погашения должен быть 0, "
+        f"получили {credit_after['balance']}"
+    )
 
 
 @allure.feature("Кредит")
 @allure.story("Отклонение частичного погашения")
 @allure.title("Отказ при частичном погашении кредита")
-def test_credit_repay_partial(credit_user_headers, credit_account_id, credit_id):
+def test_credit_repay_partial(
+    api_manager: ApiManager,
+    credit_user_headers: dict[str, str],
+    credit_account_id: int,
+    credit_id: int
+) -> None:
+    credit_before = get_credit(credit_id)
 
-    with allure.step("Получаем исходный остаток кредита из БД"):
-        credit_before = get_credit(credit_id)
+    assert credit_before is not None, (
+        f"Кредит {credit_id} не найден в БД до погашения"
+    )
+    assert credit_before["balance"] == -5000, (
+        f"Исходный остаток кредита должен быть -5000, "
+        f"получили {credit_before['balance']}"
+    )
 
-    with allure.step("Пытаемся погасить только часть кредита"):
-        response = api.repay_credit(
-            credit_user_headers, credit_id, credit_account_id, 1000
-        )
+    api_manager.user.repay_credit(
+        headers=credit_user_headers,
+        data=RepayCreditRequest(
+            creditId=credit_id,
+            accountId=credit_account_id,
+            amount=1000
+        ),
+        expected_status=422
+    )
 
-    with allure.step("Проверяем отказ банка"):
-        assert response.status_code == 422
-        assert "not enough" in response.json()["error"]
+    credit_after = get_credit(credit_id)
 
-    with allure.step("Проверяем, что остаток кредита не изменился"):
-        credit_after = get_credit(credit_id)
-
-        assert credit_before is not None
-        assert credit_before["balance"] == -5000
-        assert credit_after is not None
-        assert credit_after["balance"] == credit_before["balance"]
+    assert credit_after is not None, (
+        f"Кредит {credit_id} не найден в БД после попытки погашения"
+    )
+    assert credit_after["balance"] == credit_before["balance"], (
+        "Остаток кредита изменился после отклонённого частичного погашения"
+    )

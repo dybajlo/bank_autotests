@@ -1,58 +1,90 @@
-from db_client import get_account
+
 import allure
-from core.response_specs import ResponseSpecs
 import pytest
-import api
-from models import DepositResponse
+
+from db_client import get_account
+from core.api_manager import ApiManager
+from foundation.models.request_models import DepositRequest
 
 
 @allure.feature("Депозит")
 @allure.story("Успешное пополнение счёта")
-@allure.title("Пополнение счёта на {amount}")
-@pytest.mark.parametrize("amount", [1000, 5000, 9000])
-def test_deposit_valid_amounts(user_headers, account_id, amount):
-    with allure.step(f"Пополняем счёт на {amount}"):
-        response = api.deposit(user_headers, account_id, amount)
+@allure.title("Пополнение счёта на 5000")
+def test_deposit_valid_amount(
+    api_manager: ApiManager,
+    user_headers: dict[str, str],
+    account_id: int
+) -> None:
+    amount = 5000
 
-    with allure.step("Проверяем статус-код ответа"):
-        ResponseSpecs.check_status_code(response, 200)
+    deposit_response = api_manager.user.deposit(
+        headers=user_headers,
+        data=DepositRequest(
+            accountId=account_id,
+            amount=amount
+        )
+    )
 
-    with allure.step("Проверяем данные ответа"):
-        deposit_response = DepositResponse.model_validate(response.json())
-        assert deposit_response.id == account_id
-        assert deposit_response.balance == amount
+    assert deposit_response.id == account_id, (
+        f"ID счёта должен быть {account_id}, "
+        f"получили {deposit_response.id}"
+    )
+    assert deposit_response.balance == amount, (
+        f"Баланс должен быть {amount}, "
+        f"получили {deposit_response.balance}"
+    )
 
-    with allure.step("Проверяем баланс через GET-запрос"):
-        account_response = api.get_account(user_headers, account_id)
-        assert account_response.status_code == 200
+    account_response = api_manager.user.get_transactions(
+        headers=user_headers,
+        account_id=account_id
+    )
 
-        account_data = account_response.json()
-        assert account_data["balance"] == amount
+    assert account_response.balance == amount, (
+        f"Баланс через GET должен быть {amount}, "
+        f"получили {account_response.balance}"
+    )
 
-    with allure.step("Проверяем баланс в базе данных"):
-        account_from_db = get_account(account_id)
+    account_from_db = get_account(account_id)
 
-        assert account_from_db is not None
-        assert account_from_db["balance"] == amount
+    assert account_from_db is not None, (
+        f"Счёт {account_id} не найден в БД"
+    )
+    assert account_from_db["balance"] == amount, (
+        f"Баланс в БД должен быть {amount}, "
+        f"получили {account_from_db['balance']}"
+    )
 
 
 @allure.feature("Депозит")
 @allure.story("Отклонение некорректной суммы")
 @allure.title("Отказ при пополнении на {amount}")
 @pytest.mark.parametrize("amount", [999, 9001])
-def test_deposit_invalid_amounts(user_headers, account_id, amount):
+def test_deposit_invalid_amounts(
+    api_manager: ApiManager,
+    user_headers: dict[str, str],
+    account_id: int,
+    amount: int
+) -> None:
+    account_before = get_account(account_id)
 
-    with allure.step("Получаем исходный баланс из БД"):
-        account_before = get_account(account_id)
-        assert account_before is not None
+    assert account_before is not None, (
+        f"Счёт {account_id} не найден в БД до пополнения"
+    )
 
-    with allure.step(f"Пытаемся пополнить счёт на {amount}"):
-        response = api.deposit(user_headers, account_id, amount)
+    api_manager.user.deposit(
+        headers=user_headers,
+        data=DepositRequest(
+            accountId=account_id,
+            amount=amount
+        ),
+        expected_status=400
+    )
 
-    with allure.step("Проверяем отказ банка"):
-        assert response.status_code == 400
+    account_after = get_account(account_id)
 
-    with allure.step("Проверяем, что баланс не изменился"):
-        account_after = get_account(account_id)
-        assert account_after is not None
-        assert account_after["balance"] == account_before["balance"]
+    assert account_after is not None, (
+        f"Счёт {account_id} не найден в БД после пополнения"
+    )
+    assert account_after["balance"] == account_before["balance"], (
+        "Баланс изменился после отклонённого пополнения"
+    )

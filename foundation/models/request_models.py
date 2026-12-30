@@ -1,20 +1,26 @@
+
 from typing import Annotated
-from creation_rules import CreationRule
+
 from pydantic import BaseModel
+
+from creation_rules import CreationRule
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
 
 
 class DepositRequest(BaseModel):
     accountId: int
     amount: int
 
-class DepositResponse(BaseModel):
-    id: int
-    balance: int
 
 class TransferRequest(BaseModel):
     fromAccountId: int
     toAccountId: int
     amount: int
+
 
 class CreateUserRequest(BaseModel):
     username: Annotated[
@@ -24,13 +30,14 @@ class CreateUserRequest(BaseModel):
     password: str
     role: str
 
+
 class CreditRequest(BaseModel):
     accountId: int
     amount: int
     termMonths: int
 
+
 class RepayCreditRequest(BaseModel):
     creditId: int
     accountId: int
     amount: int
-

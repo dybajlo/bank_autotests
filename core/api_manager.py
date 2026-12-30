@@ -1,14 +1,14 @@
-from requesters.credit_requester import CreditRequester
-from requesters.admin_requester import AdminRequester
-from requesters.auth_requester import AuthRequester
-from requesters.account_requester import AccountRequester
+from foundation.validate_crud_requester import ValidateCrudRequester
+from steps.auth_steps import AuthSteps
+from steps.user_steps import UserSteps
+from steps.admin_steps import AdminSteps
 
 
 class ApiManager:
-    def __init__(self, base_url):
-        self.base_url = base_url
-        
-        self.auth = AuthRequester(self.base_url)
-        self.account = AccountRequester(self.base_url)
-        self.admin = AdminRequester(self.base_url)
-        self.credit = CreditRequester(self.base_url)
+
+    def __init__(self, base_url: str) -> None:
+        self.requester: ValidateCrudRequester = ValidateCrudRequester(base_url)
+
+        self.auth: AuthSteps = AuthSteps(self.requester)
+        self.user: UserSteps = UserSteps(self.requester)
+        self.admin: AdminSteps = AdminSteps(self.requester)

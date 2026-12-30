@@ -1,117 +1,188 @@
-import allure
-from core.api_manager import ApiManager
-from steps.auth_steps import AuthSteps
-import random
+
+from collections.abc import Generator
+
 import pytest
-import api
+
 from config import ADMIN_USERNAME, ADMIN_PASSWORD, BASE_URL
+from core.api_manager import ApiManager
+from creation_rules import generate_model
+from foundation.models.request_models import (
+    CreateUserRequest,
+    DepositRequest,
+    CreditRequest,
+)
+
 
 @pytest.fixture(scope="session")
-def api_manager():
+def api_manager() -> ApiManager:
     return ApiManager(BASE_URL)
 
-def login_and_get_headers(username, password, api_manager):
-    auth_steps = AuthSteps(api_manager)
 
-    token = auth_steps.login(
+def make_headers(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def login_and_get_headers(
+    username: str,
+    password: str,
+    api_manager: ApiManager
+) -> dict[str, str]:
+    token = api_manager.auth.login(
         username=username,
         password=password
     )
-
-    return api.make_headers(token)
-
-@pytest.fixture(scope="session")
-def created_user_ids(api_manager, admin_headers):
-    user_ids = []
-
-    yield user_ids
-
-    errors = []
-
-    for user_id in reversed(user_ids):
-        try:
-            response = api_manager.admin.delete_user(
-                admin_headers=admin_headers,
-                user_id=user_id
-            )
-
-            assert response.status_code == 200, (
-                f"HTTP {response.status_code}"
-            )
-
-            print(f"Пользователь {user_id} удален")
-
-        except Exception as error:
-            errors.append(f"Пользователь {user_id}: {error}")
-
-    assert not errors, (
-        "Ошибки очистки:\n" + "\n".join(errors)
-    )
-
-def register_user(admin_headers, role, api_manager, created_user_ids):
-    username = "user" +str(random.randint(100000, 999999))
-    password = "Pas!sw0rd1"
-    
-    response = api.create_user(admin_headers, username, password, role)
-    
-    assert response.status_code == 200
-    
-    user_id = response.json()["id"]
-    created_user_ids.append(user_id)
-    
-    return login_and_get_headers(username, password, api_manager)
+    return make_headers(token)
 
 
 @pytest.fixture(scope="session")
-def admin_headers(api_manager):
+def admin_headers(api_manager: ApiManager) -> dict[str, str]:
     return login_and_get_headers(
-        ADMIN_USERNAME, 
+        ADMIN_USERNAME,
         ADMIN_PASSWORD,
         api_manager
     )
 
-@pytest.fixture
-def user_headers(admin_headers, api_manager, created_user_ids):
-    return register_user(admin_headers, "ROLE_USER", api_manager, created_user_ids)
+
+@pytest.fixture(scope="session")
+def created_user_ids(
+    api_manager: ApiManager,
+    admin_headers: dict[str, str]
+) -> Generator[list[int], None, None]:
+    user_ids: list[int] = []
+    yield user_ids
+
+    errors: list[str] = []
+
+    for user_id in reversed(user_ids):
+        try:
+            response = api_manager.admin.delete_user(
+                headers=admin_headers,
+                user_id=user_id
+            )
+            assert response.status_code == 200, (
+                f"Не удалось удалить пользователя {user_id}. "
+                f"HTTP {response.status_code}"
+            )
+        except Exception as error:
+            errors.append(f"Пользователь {user_id}: {error}")
+
+    assert not errors, "Ошибки очистки:\n" + "\n".join(errors)
+
+
+def register_user(
+    admin_headers: dict[str, str],
+    role: str,
+    api_manager: ApiManager,
+    created_user_ids: list[int]
+) -> dict[str, str]:
+    user_data = generate_model(CreateUserRequest)
+    user_data.role = role
+
+    user = api_manager.admin.create_user(
+        headers=admin_headers,
+        data=user_data
+    )
+
+    created_user_ids.append(user.id)
+
+    return login_and_get_headers(
+        user_data.username,
+        user_data.password,
+        api_manager
+    )
+
 
 @pytest.fixture
-def other_user_headers(admin_headers, api_manager, created_user_ids):
-    return register_user(admin_headers, "ROLE_USER", api_manager, created_user_ids)
+def user_headers(
+    admin_headers: dict[str, str],
+    api_manager: ApiManager,
+    created_user_ids: list[int]
+) -> dict[str, str]:
+    return register_user(
+        admin_headers,
+        "ROLE_USER",
+        api_manager,
+        created_user_ids
+    )
+
 
 @pytest.fixture
-def credit_user_headers(admin_headers, api_manager, created_user_ids):
-    return register_user(admin_headers, "ROLE_CREDIT_SECRET", api_manager, created_user_ids)
+def other_user_headers(
+    admin_headers: dict[str, str],
+    api_manager: ApiManager,
+    created_user_ids: list[int]
+) -> dict[str, str]:
+    return register_user(
+        admin_headers,
+        "ROLE_USER",
+        api_manager,
+        created_user_ids
+    )
+
 
 @pytest.fixture
-def account_id(user_headers):
-    response = api.create_account(user_headers)
-    assert response.status_code == 201
-    return response.json()["id"]
+def credit_user_headers(
+    admin_headers: dict[str, str],
+    api_manager: ApiManager,
+    created_user_ids: list[int]
+) -> dict[str, str]:
+    return register_user(
+        admin_headers,
+        "ROLE_CREDIT_SECRET",
+        api_manager,
+        created_user_ids
+    )
+
 
 @pytest.fixture
-def two_accounts(user_headers):
-    ids = []
+def account_id(
+    user_headers: dict[str, str],
+    api_manager: ApiManager
+) -> int:
+    account = api_manager.user.create_account(user_headers)
+    return account.id
 
-    with allure.step("Создаём два банковских счёта"):
-        for _ in range(2):
-            response = api.create_account(user_headers)
-            assert response.status_code == 201
-            ids.append(response.json()["id"])
-
-    with allure.step("Пополняем первый счёт на 5000"):
-        response = api.deposit(user_headers, ids[0], 5000)
-        assert response.status_code == 200
-
-    return ids[0], ids[1]
 
 @pytest.fixture
-def credit_account_id(credit_user_headers):
-    response = api.create_account(credit_user_headers)
-    assert response.status_code == 201
-    return response.json()["id"]
+def two_accounts(
+    user_headers: dict[str, str],
+    api_manager: ApiManager
+) -> tuple[int, int]:
+    first_account = api_manager.user.create_account(user_headers)
+    second_account = api_manager.user.create_account(user_headers)
+
+    api_manager.user.deposit(
+        headers=user_headers,
+        data=DepositRequest(
+            accountId=first_account.id,
+            amount=5000
+        )
+    )
+
+    return first_account.id, second_account.id
+
 
 @pytest.fixture
-def credit_id(credit_user_headers, credit_account_id):
-    response = api.request_credit(credit_user_headers, credit_account_id, 5000)
-    assert response.status_code == 201
-    return response.json()["creditId"]
+def credit_account_id(
+    credit_user_headers: dict[str, str],
+    api_manager: ApiManager
+) -> int:
+    account = api_manager.user.create_account(credit_user_headers)
+    return account.id
+
+
+@pytest.fixture
+def credit_id(
+    credit_user_headers: dict[str, str],
+    credit_account_id: int,
+    api_manager: ApiManager
+) -> int:
+    credit = api_manager.user.request_credit(
+        headers=credit_user_headers,
+        data=CreditRequest(
+            accountId=credit_account_id,
+            amount=5000,
+            termMonths=12
+        )
+    )
+    return credit.creditId

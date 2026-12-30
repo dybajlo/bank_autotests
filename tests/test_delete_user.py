@@ -1,47 +1,64 @@
 import uuid
-from models import CreateUserRequest
 
-def test_delete_created_user(admin_headers, api_manager):
-    username = f"test{uuid.uuid4().hex[:8]}"
+import allure
+
+from core.api_manager import ApiManager
+from foundation.models.request_models import CreateUserRequest
+
+
+@allure.feature("Пользователи")
+@allure.story("Удаление пользователя")
+@allure.title("Созданного пользователя можно удалить")
+def test_delete_created_user(
+    admin_headers: dict[str, str],
+    api_manager: ApiManager
+) -> None:
+    username = f"userabc{uuid.uuid4().int % 10000:04d}"
 
     user_data = CreateUserRequest(
         username=username,
-        password="TestPassword123!",
+        password="Pas!sw0rd1",
         role="ROLE_USER"
     )
 
-    response = api_manager.admin.create_user(
-        admin_headers=admin_headers,
-        user_data=user_data
-    )
-
-    print("Создание пользователя:", response.status_code)
-  
-    assert response.status_code == 200
-
-    user_id = response.json()["id"]
+    user_id: int | None = None
 
     try:
-        assert isinstance(user_id, int)
+        user = api_manager.admin.create_user(
+            headers=admin_headers,
+            data=user_data
+        )
 
-        login_response = api_manager.auth.login(
+        user_id = user.id
+
+        assert user_id > 0, (
+            f"ID пользователя должен быть положительным, получено {user_id}"
+        )
+
+        token = api_manager.auth.login(
             username=username,
             password=user_data.password
         )
-        assert login_response.status_code == 200
 
-        user_token = login_response.json()["token"]
-        user_headers = {"Authorization": f"Bearer {user_token}"}
+        assert token, "После авторизации должен быть получен токен"
 
-        account_response = api_manager.account.create_account(
+        user_headers = {
+            "Authorization": f"Bearer {token}"
+        }
+
+        account = api_manager.user.create_account(
             headers=user_headers
         )
-        assert account_response.status_code == 201
 
-    finally:
-        delete_response = api_manager.admin.delete_user(
-            admin_headers=admin_headers,
-            user_id=user_id
+        assert account.id > 0, (
+            f"ID созданного счёта должен быть положительным, "
+            f"получено {account.id}"
         )
 
-        assert delete_response.status_code == 200
+    finally:
+        if user_id is not None:
+            api_manager.admin.delete_user(
+                headers=admin_headers,
+                user_id=user_id,
+                expected_status=200
+            )

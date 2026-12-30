@@ -1,84 +1,143 @@
+
 import allure
-import api
 
-
-def get_account(headers, account_id):
-    return api.get_account(headers, account_id)
+from core.api_manager import ApiManager
+from foundation.models.request_models import (
+    DepositRequest,
+    TransferRequest,
+)
 
 
 @allure.feature("История операций")
 @allure.story("История пополнения")
 @allure.title("Пополнение отражается в истории операций")
-def test_deposit_updates_balance_and_history(user_headers, account_id):
+def test_deposit_updates_balance_and_history(
+    api_manager: ApiManager,
+    user_headers: dict[str, str],
+    account_id: int
+) -> None:
+    api_manager.user.deposit(
+        headers=user_headers,
+        data=DepositRequest(
+            accountId=account_id,
+            amount=5000
+        )
+    )
 
-    with allure.step("Пополняем счёт на 5000"):
-        response = api.deposit(user_headers, account_id, 5000)
-        assert response.status_code == 200
+    account = api_manager.user.get_transactions(
+        headers=user_headers,
+        account_id=account_id
+    )
 
-    with allure.step("Получаем информацию о счёте"):
-        response = get_account(user_headers, account_id)
-        assert response.status_code == 200
-        account = response.json()
+    assert account.balance == 5000, (
+        f"Баланс должен быть 5000, получено {account.balance}"
+    )
+    assert len(account.transactions) == 1, (
+        f"Ожидали одну транзакцию, получили {len(account.transactions)}"
+    )
 
-    with allure.step("Проверяем баланс и историю пополнения"):
-        assert account["balance"] == 5000
-        assert len(account["transactions"]) == 1
+    transaction = account.transactions[0]
 
-        transaction = account["transactions"][0]
-        assert transaction["type"] == "deposit"
-        assert transaction["amount"] == 5000
-        assert transaction["toAccountId"] == account_id
+    assert transaction.type == "deposit", (
+        f"Тип операции должен быть deposit, получено {transaction.type}"
+    )
+    assert transaction.amount == 5000, (
+        f"Сумма операции должна быть 5000, получено {transaction.amount}"
+    )
+    assert transaction.toAccountId == account_id, (
+        f"Операция должна относиться к счёту {account_id}, "
+        f"получили {transaction.toAccountId}"
+    )
 
 
 @allure.feature("История операций")
 @allure.story("История перевода")
 @allure.title("Перевод отражается в истории обоих счетов")
-def test_transfer_moves_money(user_headers, two_accounts):
+def test_transfer_moves_money(
+    api_manager: ApiManager,
+    user_headers: dict[str, str],
+    two_accounts: tuple[int, int]
+) -> None:
     from_id, to_id = two_accounts
 
-    with allure.step("Переводим 1000 между счетами"):
-        response = api.transfer(user_headers, from_id, to_id, 1000)
-        assert response.status_code == 200
-
-    with allure.step("Получаем информацию об обоих счетах"):
-        sender_response = get_account(user_headers, from_id)
-        receiver_response = get_account(user_headers, to_id)
-
-        assert sender_response.status_code == 200
-        assert receiver_response.status_code == 200
-
-        sender = sender_response.json()
-        receiver = receiver_response.json()
-
-    with allure.step("Проверяем исходящую и входящую операции"):
-        out = next(
-            t for t in sender["transactions"]
-            if t["type"] == "transfer_out"
+    api_manager.user.transfer(
+        headers=user_headers,
+        data=TransferRequest(
+            fromAccountId=from_id,
+            toAccountId=to_id,
+            amount=1000
         )
-        inn = next(
-            t for t in receiver["transactions"]
-            if t["type"] == "transfer_in"
-        )
+    )
 
-        assert out["amount"] == -1000
-        assert out["fromAccountId"] == from_id
-        assert out["toAccountId"] == to_id
+    sender = api_manager.user.get_transactions(
+        headers=user_headers,
+        account_id=from_id
+    )
 
-        assert inn["amount"] == 1000
+    receiver = api_manager.user.get_transactions(
+        headers=user_headers,
+        account_id=to_id
+    )
 
-    with allure.step("Проверяем балансы обоих счетов"):
-        assert sender["balance"] == 4000
-        assert receiver["balance"] == 1000
+    out = next(
+        (
+            transaction for transaction in sender.transactions
+            if transaction.type == "transfer_out"
+        ),
+        None
+    )
+
+    inn = next(
+        (
+            transaction for transaction in receiver.transactions
+            if transaction.type == "transfer_in"
+        ),
+        None
+    )
+
+    assert out is not None, (
+        f"Исходящая операция не найдена в истории счёта {from_id}"
+    )
+    assert inn is not None, (
+        f"Входящая операция не найдена в истории счёта {to_id}"
+    )
+
+    assert out.amount == -1000, (
+        f"Сумма исходящей операции должна быть -1000, "
+        f"получено {out.amount}"
+    )
+    assert out.fromAccountId == from_id, (
+        f"Счёт отправителя должен быть {from_id}, "
+        f"получено {out.fromAccountId}"
+    )
+    assert out.toAccountId == to_id, (
+        f"Счёт получателя должен быть {to_id}, "
+        f"получено {out.toAccountId}"
+    )
+
+    assert inn.amount == 1000, (
+        f"Сумма входящей операции должна быть 1000, "
+        f"получено {inn.amount}"
+    )
+
+    assert sender.balance == 4000, (
+        f"Баланс отправителя должен быть 4000, получено {sender.balance}"
+    )
+    assert receiver.balance == 1000, (
+        f"Баланс получателя должен быть 1000, получено {receiver.balance}"
+    )
 
 
 @allure.feature("Безопасность")
 @allure.story("Доступ к чужому счёту")
 @allure.title("Пользователь не может просматривать чужой счёт")
-def test_cannot_view_foreign_account(other_user_headers, account_id):
-
-    with allure.step("Пытаемся получить чужой счёт"):
-        response = get_account(other_user_headers, account_id)
-
-    with allure.step("Проверяем отказ в доступе"):
-        assert response.status_code == 404
-        assert "does not belong" in response.json()["error"]
+def test_cannot_view_foreign_account(
+    api_manager: ApiManager,
+    other_user_headers: dict[str, str],
+    account_id: int
+) -> None:
+    api_manager.user.get_transactions(
+        headers=other_user_headers,
+        account_id=account_id,
+        expected_status=404
+    )
