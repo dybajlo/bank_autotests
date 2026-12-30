@@ -1,0 +1,10 @@
+class RequestSpecs:
+    DEPOSIT_ENDPOINT = "/account/deposit"
+    TRANSFER_ENDPOINT = "/account/transfer"
+    CREATE_ACCOUNT_ENDPOINT = "/account/create"
+    CREATE_USER_ENDPOINT = "/admin/create"
+    TRANSACTIONS_ENDPOINT = "/account/transactions/{account_id}"
+    LOGIN_USER_ENDPOINT = "/auth/token/login"
+    REQUEST_CREDIT_ENDPOINT = "/credit/request"
+    REPAY_CREDIT_ENDPOINT = "/credit/repay"
+    DELETE_USER_ENDPOINT = "/admin/users/{id}"
