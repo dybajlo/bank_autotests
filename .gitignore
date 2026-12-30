@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environment
+.venv/
+venv/
+
+# Allure
+allure-results/
+allure-report/
+
+# Environment variables
+.env
+
+# IDE
+.idea/
+.vscode/
