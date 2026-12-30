@@ -1,21 +1,29 @@
-
 import allure
 import pytest
 
 from db_client import get_account
 from core.api_manager import ApiManager
-from foundation.models.request_models import DepositRequest
+from foundation.models.request_models import (
+    DepositRequest,
+    ValidDepositRequest,
+)
+from generators.model_generator import RandomModelGenerator
 
 
 @allure.feature("Депозит")
 @allure.story("Успешное пополнение счёта")
-@allure.title("Пополнение счёта на 5000")
+@allure.title("Пополнение счёта случайной допустимой суммой")
 def test_deposit_valid_amount(
     api_manager: ApiManager,
     user_headers: dict[str, str],
-    account_id: int
+    account_id: int,
+    random_model_generator: RandomModelGenerator
 ) -> None:
-    amount = 5000
+    generated_data = random_model_generator.generate(
+        ValidDepositRequest
+    )
+
+    amount = generated_data.amount
 
     deposit_response = api_manager.user.deposit(
         headers=user_headers,

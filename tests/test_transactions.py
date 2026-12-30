@@ -1,11 +1,13 @@
-
 import allure
 
 from core.api_manager import ApiManager
 from foundation.models.request_models import (
     DepositRequest,
+    ValidDepositRequest,
     TransferRequest,
+    ValidTransferRequest,
 )
+from generators.model_generator import RandomModelGenerator
 
 
 @allure.feature("История операций")
@@ -14,13 +16,19 @@ from foundation.models.request_models import (
 def test_deposit_updates_balance_and_history(
     api_manager: ApiManager,
     user_headers: dict[str, str],
-    account_id: int
+    account_id: int,
+    random_model_generator: RandomModelGenerator
 ) -> None:
+    generated_data = random_model_generator.generate(
+        ValidDepositRequest
+    )
+    amount = generated_data.amount
+
     api_manager.user.deposit(
         headers=user_headers,
         data=DepositRequest(
             accountId=account_id,
-            amount=5000
+            amount=amount
         )
     )
 
@@ -29,8 +37,8 @@ def test_deposit_updates_balance_and_history(
         account_id=account_id
     )
 
-    assert account.balance == 5000, (
-        f"Баланс должен быть 5000, получено {account.balance}"
+    assert account.balance == amount, (
+        f"Баланс должен быть {amount}, получено {account.balance}"
     )
     assert len(account.transactions) == 1, (
         f"Ожидали одну транзакцию, получили {len(account.transactions)}"
@@ -41,8 +49,8 @@ def test_deposit_updates_balance_and_history(
     assert transaction.type == "deposit", (
         f"Тип операции должен быть deposit, получено {transaction.type}"
     )
-    assert transaction.amount == 5000, (
-        f"Сумма операции должна быть 5000, получено {transaction.amount}"
+    assert transaction.amount == amount, (
+        f"Сумма операции должна быть {amount}, получено {transaction.amount}"
     )
     assert transaction.toAccountId == account_id, (
         f"Операция должна относиться к счёту {account_id}, "
@@ -56,16 +64,22 @@ def test_deposit_updates_balance_and_history(
 def test_transfer_moves_money(
     api_manager: ApiManager,
     user_headers: dict[str, str],
-    two_accounts: tuple[int, int]
+    two_accounts: tuple[int, int],
+    random_model_generator: RandomModelGenerator
 ) -> None:
     from_id, to_id = two_accounts
+
+    generated_data = random_model_generator.generate(
+        ValidTransferRequest
+    )
+    amount = generated_data.amount
 
     api_manager.user.transfer(
         headers=user_headers,
         data=TransferRequest(
             fromAccountId=from_id,
             toAccountId=to_id,
-            amount=1000
+            amount=amount
         )
     )
 
@@ -102,8 +116,8 @@ def test_transfer_moves_money(
         f"Входящая операция не найдена в истории счёта {to_id}"
     )
 
-    assert out.amount == -1000, (
-        f"Сумма исходящей операции должна быть -1000, "
+    assert out.amount == -amount, (
+        f"Сумма исходящей операции должна быть {-amount}, "
         f"получено {out.amount}"
     )
     assert out.fromAccountId == from_id, (
@@ -115,16 +129,18 @@ def test_transfer_moves_money(
         f"получено {out.toAccountId}"
     )
 
-    assert inn.amount == 1000, (
-        f"Сумма входящей операции должна быть 1000, "
+    assert inn.amount == amount, (
+        f"Сумма входящей операции должна быть {amount}, "
         f"получено {inn.amount}"
     )
 
-    assert sender.balance == 4000, (
-        f"Баланс отправителя должен быть 4000, получено {sender.balance}"
+    assert sender.balance == 5000 - amount, (
+        f"Баланс отправителя должен быть {5000 - amount}, "
+        f"получено {sender.balance}"
     )
-    assert receiver.balance == 1000, (
-        f"Баланс получателя должен быть 1000, получено {receiver.balance}"
+    assert receiver.balance == amount, (
+        f"Баланс получателя должен быть {amount}, "
+        f"получено {receiver.balance}"
     )
 
 

@@ -5,26 +5,34 @@ from db_client import get_credit
 from core.api_manager import ApiManager
 from foundation.models.request_models import (
     CreditRequest,
+    ValidCreditRequest,
     RepayCreditRequest,
 )
+from generators.model_generator import RandomModelGenerator
 
 
 @allure.feature("Кредит")
 @allure.story("Успешное оформление кредита")
-@allure.title("Оформление кредита на 10000")
+@allure.title("Оформление кредита с валидными данными")
 def test_credit_request_valid_amount(
     api_manager: ApiManager,
     credit_user_headers: dict[str, str],
-    credit_account_id: int
+    credit_account_id: int,
+    random_model_generator: RandomModelGenerator
 ) -> None:
-    amount = 10000
+    generated_data = random_model_generator.generate(
+        ValidCreditRequest
+    )
+
+    amount = generated_data.amount
+    term_months = generated_data.termMonths
 
     credit = api_manager.user.request_credit(
         headers=credit_user_headers,
         data=CreditRequest(
             accountId=credit_account_id,
             amount=amount,
-            termMonths=12
+            termMonths=term_months
         )
     )
 
@@ -32,8 +40,8 @@ def test_credit_request_valid_amount(
         f"Размер кредита должен быть {amount}, "
         f"получили {credit.amount}"
     )
-    assert credit.termMonths == 12, (
-        f"Срок кредита должен быть 12 месяцев, "
+    assert credit.termMonths == term_months, (
+        f"Срок кредита должен быть {term_months} месяцев, "
         f"получили {credit.termMonths}"
     )
     assert credit.creditId > 0, (
@@ -52,8 +60,8 @@ def test_credit_request_valid_amount(
         f"Сумма кредита в БД должна быть {amount}, "
         f"получили {credit_from_db['amount']}"
     )
-    assert credit_from_db["term_months"] == 12, (
-        f"Срок кредита в БД должен быть 12 месяцев, "
+    assert credit_from_db["term_months"] == term_months, (
+        f"Срок кредита в БД должен быть {term_months} месяцев, "
         f"получили {credit_from_db['term_months']}"
     )
     assert credit_from_db["balance"] == -amount, (
@@ -163,7 +171,7 @@ def test_credit_repay_partial(
     credit_after = get_credit(credit_id)
 
     assert credit_after is not None, (
-        f"Кредит {credit_id} не найден в БД после попытки погашения"
+        f"Кредит {credit_id} не найден в БД после погашения"
     )
     assert credit_after["balance"] == credit_before["balance"], (
         "Остаток кредита изменился после отклонённого частичного погашения"

@@ -1,21 +1,25 @@
-
 from collections.abc import Generator
 
 import pytest
 
 from config import ADMIN_USERNAME, ADMIN_PASSWORD, BASE_URL
 from core.api_manager import ApiManager
-from creation_rules import generate_model
 from foundation.models.request_models import (
     CreateUserRequest,
     DepositRequest,
     CreditRequest,
 )
+from generators.model_generator import RandomModelGenerator
 
 
 @pytest.fixture(scope="session")
 def api_manager() -> ApiManager:
     return ApiManager(BASE_URL)
+
+
+@pytest.fixture(scope="session")
+def random_model_generator() -> RandomModelGenerator:
+    return RandomModelGenerator()
 
 
 def make_headers(token: str) -> dict[str, str]:
@@ -73,9 +77,10 @@ def register_user(
     admin_headers: dict[str, str],
     role: str,
     api_manager: ApiManager,
-    created_user_ids: list[int]
+    created_user_ids: list[int],
+    random_model_generator: RandomModelGenerator
 ) -> dict[str, str]:
-    user_data = generate_model(CreateUserRequest)
+    user_data = random_model_generator.generate(CreateUserRequest)
     user_data.role = role
 
     user = api_manager.admin.create_user(
@@ -96,13 +101,15 @@ def register_user(
 def user_headers(
     admin_headers: dict[str, str],
     api_manager: ApiManager,
-    created_user_ids: list[int]
+    created_user_ids: list[int],
+    random_model_generator: RandomModelGenerator
 ) -> dict[str, str]:
     return register_user(
         admin_headers,
         "ROLE_USER",
         api_manager,
-        created_user_ids
+        created_user_ids,
+        random_model_generator
     )
 
 
@@ -110,13 +117,15 @@ def user_headers(
 def other_user_headers(
     admin_headers: dict[str, str],
     api_manager: ApiManager,
-    created_user_ids: list[int]
+    created_user_ids: list[int],
+    random_model_generator: RandomModelGenerator
 ) -> dict[str, str]:
     return register_user(
         admin_headers,
         "ROLE_USER",
         api_manager,
-        created_user_ids
+        created_user_ids,
+        random_model_generator
     )
 
 
@@ -124,13 +133,15 @@ def other_user_headers(
 def credit_user_headers(
     admin_headers: dict[str, str],
     api_manager: ApiManager,
-    created_user_ids: list[int]
+    created_user_ids: list[int],
+    random_model_generator: RandomModelGenerator
 ) -> dict[str, str]:
     return register_user(
         admin_headers,
         "ROLE_CREDIT_SECRET",
         api_manager,
-        created_user_ids
+        created_user_ids,
+        random_model_generator
     )
 
 

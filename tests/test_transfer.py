@@ -2,7 +2,11 @@ import allure
 
 from db_client import get_account
 from core.api_manager import ApiManager
-from foundation.models.request_models import TransferRequest
+from foundation.models.request_models import (
+    TransferRequest,
+    ValidTransferRequest,
+)
+from generators.model_generator import RandomModelGenerator
 
 
 @allure.feature("Перевод")
@@ -10,22 +14,34 @@ from foundation.models.request_models import TransferRequest
 def test_transfer_positive(
     api_manager: ApiManager,
     user_headers: dict[str, str],
-    two_accounts: tuple[int, int]
+    two_accounts: tuple[int, int],
+    random_model_generator: RandomModelGenerator
 ) -> None:
     from_id, to_id = two_accounts
 
-    response = api_manager.user.transfer(
-        headers=user_headers,
-        data=TransferRequest(
-            fromAccountId=from_id,
-            toAccountId=to_id,
-            amount=1000
-        )
+    generated_data = random_model_generator.generate(
+        ValidTransferRequest
     )
 
-    assert response.fromAccountBalance == 4000, (
-        f"Баланс отправителя в ответе должен быть 4000, "
-        f"получили {response.fromAccountBalance}"
+    amount = generated_data.amount
+
+    transfer_data = TransferRequest(
+        fromAccountId=from_id,
+        toAccountId=to_id,
+        amount=amount
+    )
+
+    response = api_manager.user.transfer(
+        headers=user_headers,
+        data=transfer_data
+    )
+
+    expected_from_balance = 5000 - amount
+
+    assert response.fromAccountBalance == expected_from_balance, (
+        f"Баланс отправителя в ответе должен быть "
+        f"{expected_from_balance}, получено "
+        f"{response.fromAccountBalance}"
     )
 
     from_account = get_account(from_id)
@@ -38,13 +54,14 @@ def test_transfer_positive(
         f"Счёт получателя {to_id} не найден в БД"
     )
 
-    assert from_account["balance"] == 4000, (
-        f"Баланс отправителя в БД должен быть 4000, "
-        f"получили {from_account['balance']}"
+    assert from_account["balance"] == expected_from_balance, (
+        f"Баланс отправителя в БД должен быть "
+        f"{expected_from_balance}, получено "
+        f"{from_account['balance']}"
     )
-    assert to_account["balance"] == 1000, (
-        f"Баланс получателя в БД должен быть 1000, "
-        f"получили {to_account['balance']}"
+    assert to_account["balance"] == amount, (
+        f"Баланс получателя в БД должен быть "
+        f"{amount}, получено {to_account['balance']}"
     )
 
 

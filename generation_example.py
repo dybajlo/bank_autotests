@@ -1,5 +1,32 @@
-import rstr
+from typing import Annotated
 
-username = rstr.xeger(r"test[A-Z]{2}[0-9]{6}")
+from pydantic import BaseModel
 
-print(username)
+from generators.creation_rule import CreationRule
+from generators.model_generator import RandomModelGenerator
+
+
+class Address(BaseModel):
+    city: str
+    house_number: int
+
+
+class GenerationExample(BaseModel):
+    username: Annotated[
+        str,
+        CreationRule(regex=r"user[a-z]{3}[0-9]{4}")
+    ]
+    age: int
+    rating: float
+    is_active: bool
+    tags: list[str]
+    address: Address
+    optional_name: str | None
+    optional_age: int | None
+
+
+generator = RandomModelGenerator()
+
+example = generator.generate(GenerationExample)
+
+print(example.model_dump())
