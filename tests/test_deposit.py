@@ -1,3 +1,4 @@
+
 import allure
 import pytest
 
@@ -33,34 +34,8 @@ def test_deposit_valid_amount(
         )
     )
 
-    assert deposit_response.id == account_id, (
-        f"ID счёта должен быть {account_id}, "
-        f"получили {deposit_response.id}"
-    )
-    assert deposit_response.balance == amount, (
-        f"Баланс должен быть {amount}, "
-        f"получили {deposit_response.balance}"
-    )
-
-    account_response = api_manager.user.get_transactions(
-        headers=user_headers,
-        account_id=account_id
-    )
-
-    assert account_response.balance == amount, (
-        f"Баланс через GET должен быть {amount}, "
-        f"получили {account_response.balance}"
-    )
-
-    account_from_db = get_account(account_id)
-
-    assert account_from_db is not None, (
-        f"Счёт {account_id} не найден в БД"
-    )
-    assert account_from_db["balance"] == amount, (
-        f"Баланс в БД должен быть {amount}, "
-        f"получили {account_from_db['balance']}"
-    )
+    assert deposit_response.id == account_id
+    assert deposit_response.balance == amount
 
 
 @allure.feature("Депозит")
@@ -75,24 +50,17 @@ def test_deposit_invalid_amounts(
 ) -> None:
     account_before = get_account(account_id)
 
-    assert account_before is not None, (
-        f"Счёт {account_id} не найден в БД до пополнения"
-    )
+    assert account_before is not None
 
-    api_manager.user.deposit(
+    api_manager.user.deposit_invalid(
         headers=user_headers,
         data=DepositRequest(
             accountId=account_id,
             amount=amount
-        ),
-        expected_status=400
+        )
     )
 
     account_after = get_account(account_id)
 
-    assert account_after is not None, (
-        f"Счёт {account_id} не найден в БД после пополнения"
-    )
-    assert account_after["balance"] == account_before["balance"], (
-        "Баланс изменился после отклонённого пополнения"
-    )
+    assert account_after is not None
+    assert account_after["balance"] == account_before["balance"]

@@ -1,3 +1,4 @@
+
 from typing import Any
 
 import requests
@@ -14,8 +15,7 @@ class ValidateCrudRequester(CrudRequester):
         self,
         endpoint: Endpoint,
         headers: dict[str, str] | None = None,
-        data: dict[str, Any] | BaseModel | None = None,
-        expected_status: int = 200
+        data: dict[str, Any] | BaseModel | None = None
     ) -> BaseModel | requests.Response:
 
         if data is not None and endpoint.request_model is not None:
@@ -38,13 +38,12 @@ class ValidateCrudRequester(CrudRequester):
         response = super().send(
             endpoint=endpoint,
             headers=headers,
-            data=data,
-            expected_status=expected_status
+            data=data
         )
 
         ResponseSpecs.check_status_code(
             response=response,
-            expected_status=expected_status
+            endpoint=endpoint
         )
 
         if (

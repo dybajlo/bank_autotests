@@ -3,6 +3,8 @@ from typing import Any
 
 import requests
 
+from foundation.specs.request_specs import RequestSpecs
+
 
 class HttpRequester:
 
@@ -16,10 +18,15 @@ class HttpRequester:
         headers: dict[str, str] | None = None,
         data: dict[str, Any] | None = None
     ) -> requests.Response:
+        request_headers = {
+            **RequestSpecs.HEADERS,
+            **(headers or {})
+        }
+
         return requests.request(
             method=method,
             url=f"{self.base_url}{endpoint}",
-            headers=headers,
+            headers=request_headers,
             json=data,
             timeout=10
         )

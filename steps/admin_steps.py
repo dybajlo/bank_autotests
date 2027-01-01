@@ -1,3 +1,4 @@
+
 from dataclasses import replace
 
 import requests
@@ -13,21 +14,18 @@ class AdminSteps(BaseSteps):
     def create_user(
         self,
         headers: dict[str, str],
-        data: CreateUserRequest,
-        expected_status: int = 200
+        data: CreateUserRequest
     ) -> CreateUserResponse:
         return self.requester.post(
             endpoint=RequestSpecs.CREATE_USER,
             headers=headers,
-            data=data,
-            expected_status=expected_status
+            data=data
         )
 
     def delete_user(
         self,
         headers: dict[str, str],
-        user_id: int,
-        expected_status: int = 200
+        user_id: int
     ) -> requests.Response:
         endpoint = replace(
             RequestSpecs.DELETE_USER,
@@ -36,6 +34,5 @@ class AdminSteps(BaseSteps):
 
         return self.requester.delete(
             endpoint=endpoint,
-            headers=headers,
-            expected_status=expected_status
+            headers=headers
         )

@@ -1,3 +1,4 @@
+
 from collections.abc import Generator
 
 import pytest
@@ -59,13 +60,9 @@ def created_user_ids(
 
     for user_id in reversed(user_ids):
         try:
-            response = api_manager.admin.delete_user(
+            api_manager.admin.delete_user(
                 headers=admin_headers,
                 user_id=user_id
-            )
-            assert response.status_code == 200, (
-                f"Не удалось удалить пользователя {user_id}. "
-                f"HTTP {response.status_code}"
             )
         except Exception as error:
             errors.append(f"Пользователь {user_id}: {error}")

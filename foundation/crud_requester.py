@@ -1,3 +1,4 @@
+
 import json
 from typing import Any
 
@@ -18,8 +19,7 @@ class CrudRequester(CrudEndpoint):
         self,
         endpoint: Endpoint,
         headers: dict[str, str] | None = None,
-        data: dict[str, Any] | None = None,
-        expected_status: int = 200
+        data: dict[str, Any] | None = None
     ) -> requests.Response:
 
         with allure.step(
@@ -51,36 +51,30 @@ class CrudRequester(CrudEndpoint):
         self,
         endpoint: Endpoint,
         headers: dict[str, str] | None = None,
-        data: dict[str, Any] | None = None,
-        expected_status: int = 200
+        data: dict[str, Any] | None = None
     ) -> requests.Response:
         return self.send(
             endpoint=endpoint,
             headers=headers,
-            data=data,
-            expected_status=expected_status
+            data=data
         )
 
     def get(
         self,
         endpoint: Endpoint,
-        headers: dict[str, str] | None = None,
-        expected_status: int = 200
+        headers: dict[str, str] | None = None
     ) -> requests.Response:
         return self.send(
             endpoint=endpoint,
-            headers=headers,
-            expected_status=expected_status
+            headers=headers
         )
 
     def delete(
         self,
         endpoint: Endpoint,
-        headers: dict[str, str] | None = None,
-        expected_status: int = 200
+        headers: dict[str, str] | None = None
     ) -> requests.Response:
         return self.send(
             endpoint=endpoint,
-            headers=headers,
-            expected_status=expected_status
+            headers=headers
         )

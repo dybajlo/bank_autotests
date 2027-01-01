@@ -1,3 +1,4 @@
+
 import uuid
 
 import allure
@@ -21,26 +22,20 @@ def test_delete_created_user(
         role="ROLE_USER"
     )
 
-    user_id: int | None = None
+    user = api_manager.admin.create_user(
+        headers=admin_headers,
+        data=user_data
+    )
 
     try:
-        user = api_manager.admin.create_user(
-            headers=admin_headers,
-            data=user_data
-        )
-
-        user_id = user.id
-
-        assert user_id > 0, (
-            f"ID пользователя должен быть положительным, получено {user_id}"
-        )
+        assert user.id > 0
 
         token = api_manager.auth.login(
             username=username,
             password=user_data.password
         )
 
-        assert token, "После авторизации должен быть получен токен"
+        assert token
 
         user_headers = {
             "Authorization": f"Bearer {token}"
@@ -50,15 +45,10 @@ def test_delete_created_user(
             headers=user_headers
         )
 
-        assert account.id > 0, (
-            f"ID созданного счёта должен быть положительным, "
-            f"получено {account.id}"
-        )
+        assert account.id > 0
 
     finally:
-        if user_id is not None:
-            api_manager.admin.delete_user(
-                headers=admin_headers,
-                user_id=user_id,
-                expected_status=200
-            )
+        api_manager.admin.delete_user(
+            headers=admin_headers,
+            user_id=user.id
+        )
